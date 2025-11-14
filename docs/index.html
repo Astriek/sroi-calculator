@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simple SROI Calculator (Alpha • Stacked/Compact Toggle)</title>
+  <style>
+    :root { --bg: #0b0f14; --card:#111821; --muted:#97a3b6; --text:#e6edf6; --accent:#4cc38a; --danger:#ef4444; --input-pad:14px; --input-font:16px; --sticky-top:8px; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji"; background: var(--bg); color: var(--text); }
+    .container { max-width: 1100px; margin: 40px auto; padding: 0 16px; }
+    .header { display:flex; align-items:center; justify-content: space-between; gap:12px; margin-bottom:12px; }
+    .title { font-size: 28px; font-weight: 800; margin: 0; }
+    .subtitle { color: var(--muted); margin-bottom: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+    .card { background: var(--card); border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 16px; position: relative; }
+    .card h3 { margin: 0 0 8px 0; font-size: 16px; letter-spacing: .2px; position: sticky; top: 0; background: var(--card); padding-top: 4px; z-index: 3; }
+    label { display:block; font-size: 13px; color: var(--muted); margin-bottom: 6px; position: sticky; top: var(--sticky-top); background: var(--card); padding-top: 4px; z-index: 2; }
+    .field { display:block; }
+    input, select { width: 100%; padding: var(--input-pad); border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: #0e141c; color: var(--text); font-size: var(--input-font); }
+    input[type="number"] { text-align: right; }
+    .btn { display:inline-flex; align-items:center; gap:8px; padding:12px 14px; border-radius: 12px; border:1px solid rgba(255,255,255,.1); background:#0f1620; color:var(--text); cursor: pointer; font-size: 14px; }
+    .btn:hover { background:#0c121a; }
+    .btn-primary { background: linear-gradient(180deg, #2bb673, #1d9d61); border-color: #1e8c59; }
+    .btn-primary:hover { filter: brightness(1.05); }
+    .btn-danger { background:#201217; border-color:#3b1a20; color:#ffb4c0; }
+
+    /* LAYOUT ROWS */
+    .row { display:grid; gap:12px; align-items:end; }
+    /* DEFAULT = STACKED (vertical) */
+    .row.invest { grid-template-columns: 1fr; }
+    .row.outcome { grid-template-columns: 1fr; }
+
+    /* COMPACT MODE (desktop-like multi-column) */
+    body.compact .row.invest { grid-template-columns: 2fr 1fr 1fr auto; }
+    body.compact .row.outcome { grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr auto; }
+
+    .row + .row { margin-top: 12px; }
+    .actions { display:flex; gap:8px; }
+
+    .muted { color: var(--muted); font-size: 12px; }
+    .kbd { background:#0c1219; border:1px solid rgba(255,255,255,.1); border-bottom-color:rgba(0,0,0,.4); padding:2px 6px; border-radius:6px; font-size:12px; }
+    .result { font-size: 20px; font-weight: 800; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .hr { height: 1px; background: rgba(255,255,255,.06); margin: 16px 0; }
+    .footer { color: var(--muted); font-size: 12px; margin-top: 16px; }
+    .table { width:100%; border-collapse: collapse; }
+    .table th, .table td { text-align: right; padding: 6px 8px; border-bottom: 1px dashed rgba(255,255,255,.06); }
+    .table th:first-child, .table td:first-child { text-align: left; }
+    .pill { display:inline-block; padding:4px 10px; border-radius:999px; background:#0f1b12; color:#9be2bf; border:1px solid rgba(76,195,138,.4); font-size:12px; }
+
+    /* Small screens always stacked */
+    @media (max-width: 640px) {
+      body.compact .row.invest,
+      body.compact .row.outcome { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1 class="title">Simple SROI Calculator</h1>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span class="muted">Layout:</span>
+        <button id="layoutToggle" class="btn" onclick="toggleLayout()">Stacked ▾</button>
+      </div>
+    </div>
+    <div class="subtitle">Enter assumptions below. Add multiple outcomes if needed. The calculator follows: <span class="mono">SROI = PV(benefits) / PV(investment)</span> with counterfactual and other adjustments.</div>Enter assumptions below. Add multiple outcomes if needed. The calculator follows: <span class="mono">SROI = PV(benefits) / PV(investment)</span> with counterfactual and other adjustments.</div>
+
+    <div class="grid">
+      <div class="card" style="grid-column: span 6;">
+        <h3>Global Settings</h3>
+        <div class="grid" style="grid-template-columns: repeat(12,1fr); gap:12px;">
+          <div style="grid-column: span 6;" class="field">
+            <label>Discount rate r (e.g., 0.08 = 8%)</label>
+            <input id="discountRate" type="number" step="0.0001" value="0.08" />
+          </div>
+          <div style="grid-column: span 6;" class="field">
+            <label>Base currency</label>
+            <input id="currency" type="text" value="₹" />
+          </div>
+        </div>
+        <div class="hr"></div>
+        <h3>Investment Schedule (optional)</h3>
+        <div id="investRows"></div>
+        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn" onclick="addInvestRow()">+ Add Year</button>
+          <button class="btn" onclick="addInvestRow(true)">+ Add One Lump Sum (t=0)</button>
+        </div>
+        <div class="muted" style="margin-top:8px;">If left empty, PV(Investment) will be taken from the quick field on the right.</div>
+      </div>
+
+      <div class="card" style="grid-column: span 6;">
+        <h3>Quick Investment (if no schedule)</h3>
+        <div class="field">
+          <label>Total investment at t=0</label>
+          <input id="quickInvestment" type="number" step="0.01" value="1000000" />
+        </div>
+        <div class="hr"></div>
+        <h3>Outcomes</h3>
+        <div id="outcomeRows"></div>
+        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn" onclick="addOutcomeRow()">+ Add Outcome</button>
+          <button class="btn" onclick="addExample()">⚡ Load Example</button>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column: span 12;">
+        <div style="display:flex; gap:12px; flex-wrap: wrap; align-items:center; justify-content: space-between;">
+          <div>
+            <h3>Results</h3>
+            <div class="muted">PV benefits are computed from adjusted outcome units × financial proxy, discounted per year and drop-off.</div>
+          </div>
+          <div>
+            <button class="btn btn-primary" onclick="compute()">Calculate SROI</button>
+          </div>
+        </div>
+        <div class="hr"></div>
+        <div id="results"></div>
+      </div>
+    </div>
+
+    <div class="footer">Notes: Adjustments per outcome = <span class="mono">(1 - deadweight) × (1 - attribution) × (1 - displacement)</span>. Year‑t units = Year‑1 units × (1 - drop‑off)^(t-1). All rates entered as decimals (e.g., 0.25 for 25%).</div>
+  </div>
+
+  <template id="tplInvestRow">
+    <div class="row invest">
+      <div class="field">
+        <label>Label</label>
+        <input type="text" placeholder="e.g., Setup cost" />
+      </div>
+      <div class="field">
+        <label>Amount</label>
+        <input type="number" step="0.01" value="0" />
+      </div>
+      <div class="field">
+        <label>Year t</label>
+        <input type="number" step="1" value="0" />
+      </div>
+      <div class="actions">
+        <button class="btn btn-danger" onclick="this.closest('.row').remove()">Remove</button>
+      </div>
+    </div>
+  </template>
+
+  <template id="tplOutcomeRow">
+    <div class="row outcome">
+      <div class="field">
+        <label>Outcome name</label>
+        <input type="text" placeholder="e.g., Youth in sustained jobs" />
+      </div>
+      <div class="field">
+        <label>Quantity Q (year 1)</label>
+        <input type="number" step="0.0001" value="0" />
+      </div>
+      <div class="field">
+        <label>Deadweight</label>
+        <input type="number" step="0.0001" value="0.25" />
+      </div>
+      <div class="field">
+        <label>Attribution</label>
+        <input type="number" step="0.0001" value="0.3" />
+      </div>
+      <div class="field">
+        <label>Displacement</label>
+        <input type="number" step="0.0001" value="0.1" />
+      </div>
+      <div class="field">
+        <label>Drop‑off / year</label>
+        <input type="number" step="0.0001" value="0.2" />
+      </div>
+      <div class="field">
+        <label>Duration (years)</label>
+        <input type="number" step="1" value="3" />
+      </div>
+      <div class="field">
+        <label>Financial proxy / unit</label>
+        <input type="number" step="0.01" value="0" />
+      </div>
+      <div class="actions">
+        <button class="btn btn-danger" onclick="this.closest('.row').remove()">Remove</button>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+
+    function addInvestRow(lump=false){
+      const tpl = el('tplInvestRow').content.cloneNode(true);
+      const row = tpl.querySelector('.row');
+      if(lump){
+        row.querySelectorAll('input')[0].value = 'Lump sum';
+        row.querySelectorAll('input')[1].value = 1000000;
+        row.querySelectorAll('input')[2].value = 0;
+      }
+      el('investRows').appendChild(tpl);
+    }
+
+    function addOutcomeRow(){
+      const tpl = el('tplOutcomeRow').content.cloneNode(true);
+      el('outcomeRows').appendChild(tpl);
+    }
+
+    function addExample(){
+      // Example: employment outcome as described in the plan
+      if(!el('outcomeRows').children.length){ addOutcomeRow(); }
+      const first = el('outcomeRows').querySelector('.row');
+      const inputs = first.querySelectorAll('input');
+      inputs[0].value = 'Youth gain sustained jobs';
+      inputs[1].value = 1000;   // Q
+      inputs[2].value = 0.25;   // deadweight
+      inputs[3].value = 0.30;   // attribution
+      inputs[4].value = 0.10;   // displacement
+      inputs[5].value = 0.20;   // drop-off
+      inputs[6].value = 3;      // duration
+      inputs[7].value = 120000; // proxy per unit
+      el('quickInvestment').value = 10000000; // ₹1 cr
+      el('discountRate').value = 0.08;
+      el('currency').value = '₹';
+    }
+
+    function parseInvestmentPV(r){
+      const rows = Array.from(el('investRows').querySelectorAll('.row'));
+      if(!rows.length){
+        const quick = parseFloat(el('quickInvestment').value || '0');
+        return quick; // treated as t=0
+      }
+      let pv = 0;
+      for(const row of rows){
+        const [label, amt, year] = row.querySelectorAll('input');
+        const a = parseFloat(amt.value || '0');
+        const t = parseInt(year.value || '0',10);
+        pv += a / Math.pow(1 + r, t);
+      }
+      return pv;
+    }
+
+    function computeOutcomePV(o, r){
+      const inputs = o.querySelectorAll('input');
+      const name = inputs[0].value || 'Outcome';
+      const Q = parseFloat(inputs[1].value || '0');
+      const dead = parseFloat(inputs[2].value || '0');
+      const attr = parseFloat(inputs[3].value || '0');
+      const disp = parseFloat(inputs[4].value || '0');
+      const drop = parseFloat(inputs[5].value || '0');
+      const dur = parseInt(inputs[6].value || '1', 10);
+      const proxy = parseFloat(inputs[7].value || '0');
+
+      const adj = (1 - dead) * (1 - attr) * (1 - disp);
+      const baseUnits = Q * adj; // year 1 net outcome units
+
+      let pv = 0;
+      let yearTable = [];
+      for(let t=1; t<=dur; t++){
+        const units_t = baseUnits * Math.pow(1 - drop, t-1);
+        const benefit_t = units_t * proxy;
+        const pv_t = benefit_t / Math.pow(1 + r, t);
+        pv += pv_t;
+        yearTable.push({t, units: units_t, benefit: benefit_t, pv: pv_t});
+      }
+      return { name, pv, baseUnits, proxy, dur, yearTable, adj, Q, dead, attr, disp, drop };
+    }
+
+    function formatMoney(x, cur){
+      if(!isFinite(x)) return '—';
+      return cur + ' ' + x.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    }
+
+    function compute(){
+      const r = parseFloat(el('discountRate').value || '0.08');
+      const cur = el('currency').value || '₹';
+
+      // PV of investment
+      const pvI = parseInvestmentPV(r);
+
+      // Outcomes
+      const outcomes = Array.from(el('outcomeRows').querySelectorAll('.row'));
+      if(!outcomes.length){
+        alert('Add at least one outcome.');
+        return;
+      }
+      const details = outcomes.map(o => computeOutcomePV(o, r));
+      const pvB = details.reduce((s,d)=>s + d.pv, 0);
+
+      const gross = pvI > 0 ? (pvB / pvI) : Infinity;
+      const net = pvI > 0 ? ((pvB - pvI) / pvI) : Infinity;
+
+      // Render results
+      const res = [];
+      res.push(`<div class="result">Gross SROI: <span class="pill">${gross.toFixed(2)} : 1</span></div>`);
+      res.push(`<div class="muted">Net SROI: <span class="mono">${net.toFixed(2)}</span></div>`);
+      res.push(`<div class="hr"></div>`);
+
+      // Breakdown
+      res.push(`<h3>Breakdown by outcome</h3>`);
+      res.push(`<table class="table"><thead><tr><th>Outcome</th><th>Adj. factor</th><th>Year‑1 net units</th><th>Proxy / unit</th><th>PV(benefits)</th></tr></thead><tbody>`);
+      for(const d of details){
+        res.push(`<tr><td>${d.name}</td><td>${d.adj.toFixed(2)}</td><td>${d.baseUnits.toFixed(2)}</td><td style="white-space:nowrap;">${formatMoney(d.proxy, cur)}</td><td style="white-space:nowrap;">${formatMoney(d.pv, cur)}</td></tr>`);
+      }
+      res.push(`<tr><td colspan="4" style="text-align:right"><strong>Total PV(benefits)</strong></td><td style="white-space:nowrap;"><strong>${formatMoney(pvB, cur)}</strong></td></tr>`);
+      res.push(`<tr><td colspan="4" style="text-align:right">PV(Investment)</td><td style="white-space:nowrap;">${formatMoney(pvI, cur)}</td></tr>`);
+      res.push(`</tbody></table>`);
+
+      // Optional per‑year table for first outcome (to show math)
+      const first = details[0];
+      if(first){
+        res.push(`<div class="hr"></div>`);
+        res.push(`<h3>Per‑year view (first outcome)</h3>`);
+        res.push(`<table class="table"><thead><tr><th>Year</th><th>Units</th><th>Benefit</th><th>PV</th></tr></thead><tbody>`);
+        for(const r0 of first.yearTable){
+          res.push(`<tr><td>${r0.t}</td><td>${r0.units.toFixed(2)}</td><td style="white-space:nowrap;">${formatMoney(r0.benefit, cur)}</td><td style="white-space:nowrap;">${formatMoney(r0.pv, cur)}</td></tr>`);
+        }
+        res.push(`</tbody></table>`);
+      }
+
+      res.push(`<div class="hr"></div>`);
+      res.push(`<div class="muted">Caveats: SROI is sensitive to proxies and counterfactuals. Use conservative assumptions. Drop‑off and duration are applied only to benefits (not costs).</div>`);
+
+      el('results').innerHTML = res.join('');
+    }
+
+    // Start with one blank outcome row for UX
+    addOutcomeRow();
+    </script>
+  <script>
+    // Layout toggle
+    function toggleLayout(){
+      document.body.classList.toggle('compact');
+      const isCompact = document.body.classList.contains('compact');
+      document.getElementById('layoutToggle').textContent = isCompact ? 'Compact ▾' : 'Stacked ▾';
+    }
+  </script>
+</body>
+</html>
